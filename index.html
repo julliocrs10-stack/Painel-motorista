@@ -544,6 +544,27 @@
   .nc-actions{display:flex;gap:10px;margin-top:20px;}
   .nc-btn{flex:1;padding:13px;border-radius:12px;border:1px solid var(--border);background:var(--surface-2);color:var(--text);font:inherit;font-weight:600;cursor:pointer;}
   .nc-btn.primary{background:var(--amber);color:#1a1205;border-color:transparent;} .nc-btn:disabled{opacity:.4;cursor:default;}
+  .ia-chat{display:flex;flex-direction:column;justify-content:flex-start;gap:10px;padding:4px 0 14px;min-height:calc(100dvh - 330px);}
+  .ia-msg{max-width:88%;padding:10px 13px;border-radius:16px;font-size:14.5px;line-height:1.45;word-wrap:break-word;overflow-wrap:anywhere;animation:iaIn .22s ease both;}
+  @keyframes iaIn{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:none;}}
+  .ia-msg.u{align-self:flex-end;background:var(--amber);color:#1a1205;border-bottom-right-radius:5px;font-weight:500;}
+  .ia-msg.m{align-self:flex-start;background:var(--surface);border:1px solid var(--border);border-bottom-left-radius:5px;}
+  .ia-msg.e{align-self:center;background:rgba(232,97,90,.12);border:1px solid rgba(232,97,90,.4);color:var(--text);font-size:13px;text-align:center;}
+  .ia-typing{display:flex;gap:5px;padding:14px 16px;} .ia-typing i{width:7px;height:7px;border-radius:50%;background:var(--text-muted);animation:iaDot 1s infinite;} .ia-typing i:nth-child(2){animation-delay:.15s;} .ia-typing i:nth-child(3){animation-delay:.3s;}
+  @keyframes iaDot{0%,60%,100%{opacity:.3;transform:none;}30%{opacity:1;transform:translateY(-3px);}}
+  .ia-empty{text-align:center;padding:26px 8px 10px;} .ia-empty-ic{width:54px;height:54px;margin:0 auto 10px;border-radius:18px;background:linear-gradient(135deg,rgba(242,169,59,.25),rgba(242,169,59,.06));color:var(--amber);display:flex;align-items:center;justify-content:center;} .ia-empty-ic svg{width:28px;height:28px;}
+  .ia-empty-t{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:18px;} .ia-empty-s{font-size:13px;color:var(--text-muted);margin:6px auto 14px;max-width:340px;line-height:1.45;}
+  .ia-sug{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;}
+  .ia-bar{position:sticky;bottom:calc(86px + env(safe-area-inset-bottom));display:flex;align-items:flex-end;gap:8px;padding:8px;background:var(--surface);border:1px solid var(--border);border-radius:22px;box-shadow:0 8px 24px rgba(0,0,0,.35);z-index:30;}
+  @media (min-width:760px) and (min-height:560px){.ia-bar{bottom:14px;}}
+  .ia-bar textarea{flex:1;min-width:0;background:transparent;border:0;outline:none;color:var(--text);font:inherit;font-size:15px;resize:none;padding:9px 6px;max-height:120px;}
+  .ia-send,.ia-mic{width:42px;height:42px;border-radius:50%;border:0;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+  .ia-send{background:var(--amber);color:#1a1205;} .ia-send:disabled{opacity:.4;} .ia-mic{background:var(--surface-2);color:var(--text);border:1px solid var(--border);} .ia-mic.on{background:#E8615A;color:#fff;border-color:transparent;animation:iaPulse 1.2s infinite;}
+  @keyframes iaPulse{50%{box-shadow:0 0 0 8px rgba(232,97,90,.2);}}
+  .ia-send svg,.ia-mic svg{width:20px;height:20px;}
+  .ia-setup{border:1px solid var(--border);background:var(--surface);border-radius:16px;padding:14px;margin:6px 0 14px;}
+  .ia-setup-t{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:16px;margin-bottom:8px;} .ia-steps{margin:0 0 10px;padding-left:20px;font-size:13px;line-height:1.55;color:var(--text-muted);} .ia-steps b{color:var(--text);}
+  .ia-setup-b{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;}
   .ed-range{width:100%;}
   .ed-hint{font-size:11.5px;color:var(--text-muted);margin:6px 0 2px;}
   .side-tools{display:flex;justify-content:center;gap:8px;margin:-2px 0 6px;}
@@ -784,6 +805,7 @@
       <div class="settings-section-title">Sincronização na nuvem</div>
       <div id="cloudStatus" class="cloud-status">—</div>
       <div class="backup-actions"><button type="button" class="btn-secondary" id="btnCloudAuth">Entrar com Google</button></div>
+      <div id="webClientBox" style="display:none;margin:8px 0"><div class="settings-hint" style="margin-bottom:4px">Só no app Android: ID do cliente Web (termina em <code>.apps.googleusercontent.com</code>). O app tenta achar sozinho; se pedir, cole aqui.</div><input type="text" id="webClientInput" class="num-input" style="width:100%" placeholder="000000-xxxx.apps.googleusercontent.com" autocomplete="off"></div>
       <div class="settings-hint">Sincroniza lançamentos, metas e configurações entre celular e tablet, sem importar/exportar. Funciona sem internet e envia tudo quando a conexão voltar. Use o mesmo login Google nos dois aparelhos.</div>
     </div>
 
@@ -852,6 +874,21 @@
       window.CloudBackend = {
         onAuth(cb){ return Au.onAuthStateChanged(auth, u=> cb(u ? {uid:u.uid, email:u.email, name:u.displayName} : null)); },
         async signIn(){
+          if(window.AndroidBridge && AndroidBridge.loginGoogle){
+            // app Android: o Google abre pela tela nativa e devolve um "token"; o Firebase entra com ele
+            let cid = ''; try{ cid = localStorage.getItem('driver-webclient') || ''; }catch(e){}
+            if(!cid){ try{
+              const r = await fetch('https://www.googleapis.com/identitytoolkit/v3/relyingparty/getProjectConfig?key='+firebaseConfig.apiKey);
+              const j = await r.json(); const g = (j.idpConfig||[]).find(x=>x.provider==='GOOGLE'); if(g && g.clientId) cid = g.clientId;
+            }catch(e){} }
+            if(!cid){ const e = new Error('sem-client-id'); e.code='app/sem-client-id'; throw e; }
+            const token = await new Promise((res, rej)=>{
+              window.__googleToken = (t, err)=>{ t ? res(t) : rej(Object.assign(new Error(err||'cancelado'), {code:'app/google-'+(err||'cancelado')})); };
+              AndroidBridge.loginGoogle(cid);
+            });
+            await Au.signInWithCredential(auth, Au.GoogleAuthProvider.credential(token));
+            return;
+          }
           const prov = new Au.GoogleAuthProvider();
           try{ await Au.signInWithPopup(auth, prov); }
           catch(e){
@@ -900,6 +937,9 @@
   const monthNames = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
 
   const ICONS = {
+    ia:        `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z"/><path d="M12 8.5l.9 2 2 .9-2 .9-.9 2-.9-2-2-.9 2-.9z"/></svg>`,
+    mic:       `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>`,
+    send:      `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>`,
     copilot:   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.6 17a8.5 8.5 0 1 1 14.8 0"/><path d="M12 14l4-5"/><circle cx="12" cy="14" r="1.2"/></svg>`,
     eye:       `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>`,
     eyeoff:    `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17.9 17.9A10.6 10.6 0 0 1 12 19c-6.4 0-10-7-10-7a18 18 0 0 1 5.1-5.9M9.9 5.2A9.7 9.7 0 0 1 12 5c6.4 0 10 7 10 7a18 18 0 0 1-2.2 3.2M1 1l22 22M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>`,
@@ -1157,7 +1197,7 @@
       b.classList.toggle('active', b.dataset.nav===viewMode);
     });
   }
-  function render(){ updateSideNav(); if(viewMode==='copiloto'){ renderCopiloto(); } else if(viewMode==='escritorio'){ renderEscritorio(); } else { renderPainel(); } }
+  function render(){ updateSideNav(); if(viewMode==='ia'){ renderIA(true); } else if(viewMode==='copiloto'){ renderCopiloto(); } else if(viewMode==='escritorio'){ renderEscritorio(); } else { renderPainel(); } }
 
   function goalsCardHtml(t){
     const dailyGoal = state.goals.daily||0, weeklyGoal = state.goals.weekly||0, monthlyGoal = state.goals.monthly||0;
@@ -2409,6 +2449,138 @@
   document.getElementById('btnColorClose').addEventListener('click', ()=> colorOverlay.classList.remove('open'));
   colorOverlay.addEventListener('click', (e)=>{ if(e.target === colorOverlay) colorOverlay.classList.remove('open'); });
 
+  // ================= Assistente (IA) =================
+  // A chave do Gemini e a conversa ficam SÓ neste aparelho (não vão para a nuvem nem para o backup).
+  const IA_KEY='driver-ia-key', IA_MODEL='driver-ia-model', IA_CHAT='driver-ia-chat', IA_VOZ='driver-ia-voz';
+  const iaGet=(k,d='')=>{ try{ const v=localStorage.getItem(k); return v==null?d:v; }catch(e){ return d; } };
+  const iaSet=(k,v)=>{ try{ localStorage.setItem(k,v); }catch(e){} };
+  let iaMsgs=[]; try{ iaMsgs = JSON.parse(iaGet(IA_CHAT,'[]'))||[]; }catch(e){ iaMsgs=[]; }
+  let iaBusy=false, iaListening=false, iaShowSetup=false, iaRec=null;
+  const iaSave=()=> iaSet(IA_CHAT, JSON.stringify(iaMsgs.slice(-40)));
+
+  function iaContexto(){
+    const hoje=new Date(), f=(n)=>'R$ '+(Math.round(n*100)/100).toFixed(2).replace('.',',');
+    const ws=getWeekStart(hoje), ms=new Date(hoje.getFullYear(),hoje.getMonth(),1);
+    const tD=dayTotals(hoje), tS=totalsFor(entriesInRange(ws,hoje)), tM=totalsFor(entriesInRange(ms,hoje));
+    const g=state.goals||{}, L=[];
+    L.push(`Hoje: ${dowShort[hoje.getDay()]} ${dateKey(hoje)}, ${pad(hoje.getHours())}:${pad(hoje.getMinutes())}.`);
+    L.push(`Hoje: ganhos ${f(tD.ganho)}, gastos ${f(tD.gasto)}, líquido ${f(tD.liquido)}.`);
+    L.push(`Semana (desde segunda): ganhos ${f(tS.ganho)}, gastos ${f(tS.gasto)}, líquido ${f(tS.liquido)}.`);
+    L.push(`Mês: ganhos ${f(tM.ganho)}, gastos ${f(tM.gasto)}, líquido ${f(tM.liquido)}.`);
+    L.push(`Metas: dia ${f(g.daily||0)}, semana ${f(g.weekly||0)}, mês ${f(g.monthly||0)} (comparadas em valor ${goalMode()}).`);
+    const dias=[];
+    for(let i=0;i<14;i++){
+      const d=new Date(hoje.getFullYear(),hoje.getMonth(),hoje.getDate()-i), k=dateKey(d), list=entriesForDate(d);
+      const km=state.kmByDate[k]||0, min=list.reduce((a,e)=>a+(e.type==='ganho'?(e.durationMin||0):0),0), t=totalsFor(list);
+      if(list.length||km) dias.push(`${dowShort[d.getDay()]} ${k}: ganho ${f(t.ganho)}, gasto ${f(t.gasto)}${km?`, ${km} km`:''}${min?`, ${(min/60).toFixed(1).replace('.',',')} h`:''}${min&&t.ganho?`, ${f(t.ganho/(min/60))}/h`:''}`);
+    }
+    if(dias.length) L.push('Últimos 14 dias:\n'+dias.join('\n'));
+    const porCat=(type)=>{ const m={}; entriesInRange(ms,hoje).filter(e=>e.type===type).forEach(e=>{ const n=findCat(type,e.category).label; m[n]=(m[n]||0)+e.amount; }); return Object.entries(m).sort((a,b)=>b[1]-a[1]).map(([n,v])=>`${n} ${f(v)}`).join('; '); };
+    const cg=porCat('ganho'), cs=porCat('gasto');
+    if(cg) L.push('Ganhos do mês por categoria: '+cg+'.'); if(cs) L.push('Gastos do mês por categoria: '+cs+'.');
+    const v=state.vehicle||{}; if(v.consumoPadrao||v.precoPadrao) L.push(`Carro: ${v.consumoPadrao||'?'} km/l, combustível ${v.precoPadrao?f(v.precoPadrao):'?'} por litro.`);
+    try{ const c=cop(); L.push('Categorias do Copiloto (da pior para a melhor, a partir de R$/km e R$/h): '+c.categorias.map(k=>`${k.nome} (${k.km}; ${k.hora})`).join(' · ')+`. Valor mínimo ${c.valorMin}, passageiro até ${c.buscaMax} km, nota mínima ${c.notaMin}.`); }catch(e){}
+    return L.join('\n');
+  }
+  const IA_SISTEMA = 'Você é o assistente pessoal de um motorista de aplicativo (Uber e 99) de Canela-RS, dentro do painel financeiro dele. Converse em português do Brasil, de forma simples, curta e amigável, como um parceiro. Use SOMENTE os números do contexto abaixo; nunca invente valores — se faltar dado, diga e pergunte. Ajude a fechar o dia, acompanhar metas, achar bons horários/dias, entender gastos e ajustar as categorias do Copiloto. Dê no máximo 3 sugestões práticas por resposta. Sem textos longos nem formatação pesada (pode usar listas curtas). Não dê conselho financeiro ou jurídico definitivo.';
+
+  async function iaEnviar(texto){
+    texto=(texto||'').trim(); if(!texto||iaBusy) return;
+    const key=iaGet(IA_KEY); if(!key){ iaShowSetup=true; renderIA(); return; }
+    iaMsgs.push({r:'u',t:texto,ts:Date.now()}); iaBusy=true; iaSave(); renderIA(true);
+    let resposta='', erro='';
+    try{
+      const model=iaGet(IA_MODEL,'gemini-2.5-flash').trim()||'gemini-2.5-flash';
+      const contents=iaMsgs.slice(-20).map(m=>({role:m.r==='u'?'user':'model', parts:[{text:m.t}]}));
+      const res=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model)+':generateContent',{
+        method:'POST', headers:{'Content-Type':'application/json','x-goog-api-key':key},
+        body:JSON.stringify({systemInstruction:{parts:[{text:IA_SISTEMA+'\n\n=== DADOS DO MOTORISTA ===\n'+iaContexto()}]}, contents, generationConfig:{temperature:0.7, maxOutputTokens:900}})
+      });
+      const j=await res.json().catch(()=>({}));
+      if(!res.ok){
+        const msg=(j.error&&j.error.message)||'';
+        erro = res.status===429 ? 'Passou do limite grátis por agora. Espere um minutinho e tente de novo.' :
+               (res.status===400||res.status===403) ? ('A chave não foi aceita ou o modelo não existe. Confira nas configurações (⚙). '+(msg?('('+msg.slice(0,120)+')'):'')) :
+               'O serviço não respondeu ('+res.status+'). Tente de novo.';
+      } else {
+        const parts=(((j.candidates||[])[0]||{}).content||{}).parts||[];
+        resposta=parts.map(x=>x.text||'').join('').trim();
+        if(!resposta) erro='Não veio resposta dessa vez. Tente reformular.';
+      }
+    }catch(e){ erro = navigator.onLine ? 'Não consegui falar com o serviço. Tente de novo.' : 'Sem internet. A conversa precisa de conexão.'; }
+    iaBusy=false;
+    if(erro){ iaMsgs.push({r:'e',t:erro,ts:Date.now()}); }
+    else { iaMsgs.push({r:'m',t:resposta,ts:Date.now()}); iaFalar(resposta); }
+    iaSave(); if(viewMode==='ia') renderIA(true);
+  }
+  function iaFalar(t){
+    if(iaGet(IA_VOZ,'1')!=='1' || !window.speechSynthesis) return;
+    try{ speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(t.replace(/[*_#`]/g,'')); u.lang='pt-BR'; speechSynthesis.speak(u); }catch(e){}
+  }
+  const iaVozOk = ()=> !!(window.AndroidBridge && AndroidBridge.ouvirVoz) || !!(window.SpeechRecognition||window.webkitSpeechRecognition);
+  function iaMic(){
+    if(iaListening){ try{ if(window.AndroidBridge&&AndroidBridge.pararVoz) AndroidBridge.pararVoz(); if(iaRec) iaRec.stop(); }catch(e){} return; }
+    const inp=document.getElementById('iaInput');
+    const fim=(t)=>{ iaListening=false; const b=document.getElementById('iaMic'); if(b) b.classList.remove('on'); if(t) iaEnviar(t); };
+    iaListening=true; document.getElementById('iaMic').classList.add('on');
+    if(window.AndroidBridge && AndroidBridge.ouvirVoz){
+      window.__voz=(txt,final,err)=>{
+        if(err){ iaListening=false; const b=document.getElementById('iaMic'); if(b) b.classList.remove('on'); if(err==='negado') alert('Para falar com o assistente, permita o microfone para o app.'); return; }
+        if(inp) inp.value=txt||''; if(final) fim(txt);
+      };
+      AndroidBridge.ouvirVoz(); return;
+    }
+    const SR=window.SpeechRecognition||window.webkitSpeechRecognition; iaRec=new SR(); iaRec.lang='pt-BR'; iaRec.interimResults=true; let ultimo='';
+    iaRec.onresult=(ev)=>{ ultimo=Array.from(ev.results).map(r=>r[0].transcript).join(''); if(inp) inp.value=ultimo; };
+    iaRec.onend=()=>fim(ultimo); iaRec.onerror=()=>{ iaListening=false; const b=document.getElementById('iaMic'); if(b) b.classList.remove('on'); };
+    try{ iaRec.start(); }catch(e){ iaListening=false; }
+  }
+  function iaFmt(t){ return escapeHtml(t).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\n/g,'<br>'); }
+  const IA_SUG=['Como foi meu dia?','Quanto falta para a meta de hoje?','Quais dias rendem mais?','Meus gastos estão altos?','Como ajustar as categorias do Copiloto?'];
+  function renderIA(scroll){
+    const prevTxt=(document.getElementById('iaInput')||{}).value||'';
+    const key=iaGet(IA_KEY), setup=!key||iaShowSetup, voz=iaGet(IA_VOZ,'1')==='1';
+    const msgs = iaMsgs.length ? iaMsgs.map(m=>`<div class="ia-msg ${m.r}">${iaFmt(m.t)}</div>`).join('') + (iaBusy?'<div class="ia-msg m ia-typing"><i></i><i></i><i></i></div>':'')
+      : `<div class="ia-empty"><div class="ia-empty-ic">${ICONS.ia}</div><div class="ia-empty-t">Oi! Sou seu assistente.</div><div class="ia-empty-s">Converso sobre o seu dia, metas, gastos e ajustes — usando os seus números do painel.</div><div class="ia-sug">${IA_SUG.map(q=>`<button type="button" class="chip" data-ia-q="${escapeHtml(q)}">${escapeHtml(q)}</button>`).join('')}</div></div>`;
+    const cfg = setup ? `<div class="ia-setup">
+        <div class="ia-setup-t">${key?'Configurações do assistente':'Falta só uma chave (grátis)'}</div>
+        ${key?'':`<ol class="ia-steps"><li>Abra <b>aistudio.google.com</b> e entre com sua conta Google.</li><li>Toque em <b>Get API key</b> → <b>Create API key</b> e copie.</li><li>Cole aqui embaixo e salve.</li></ol>`}
+        <input type="password" id="iaKeyInput" class="num-input" style="width:100%" placeholder="Cole a chave aqui" autocomplete="off" value="${escapeHtml(key)}">
+        <div class="field-label" style="margin-top:10px">Modelo</div>
+        <input type="text" id="iaModelInput" class="num-input" style="width:100%" value="${escapeHtml(iaGet(IA_MODEL,'gemini-2.5-flash'))}" autocomplete="off">
+        <div class="cop-trow" style="margin-top:10px"><span>Ler a resposta em voz alta</span><button type="button" class="switch sm ${voz?'on':''}" data-ia-voz aria-label="Voz"></button></div>
+        <div class="cop-note">A chave e a conversa ficam só neste aparelho. Para responder, o Gemini recebe um resumo dos seus números (sem nome, CPF ou endereço). No plano grátis o Google pode usar as conversas para melhorar os produtos dele.</div>
+        <div class="ia-setup-b"><button type="button" class="btn-secondary" data-ia-save>Salvar</button>${key?'<button type="button" class="btn-secondary" data-ia-clear>Apagar conversa</button><button type="button" class="btn-secondary" data-ia-close>Fechar</button>':''}</div>
+      </div>` : '';
+    document.getElementById('app').innerHTML = `
+      <div class="eyebrow-row"><div class="eyebrow">Assistente</div><div class="header-btns"><button type="button" class="icon-btn" data-ia-cfg aria-label="Configurar assistente">${ICONS.gear}</button></div></div>
+      <header><h1>Assistente</h1></header>
+      ${cfg}
+      ${setup && !key ? '' : `<div class="ia-chat" id="iaChat">${msgs}</div>
+      <div class="ia-bar"><button type="button" class="ia-mic" id="iaMic" aria-label="Falar" ${iaVozOk()?'':'hidden'}>${ICONS.mic}</button><textarea id="iaInput" rows="1" placeholder="Escreva ou fale…" enterkeyhint="send"></textarea><button type="button" class="ia-send" id="iaSend" aria-label="Enviar" ${iaBusy?'disabled':''}>${ICONS.send}</button></div>`}`;
+    { const ii=document.getElementById('iaInput'); if(ii&&prevTxt) ii.value=prevTxt; }
+    if(scroll){ const c=document.getElementById('iaChat'); if(c){ requestAnimationFrame(()=>{ window.scrollTo(0, document.body.scrollHeight); }); } }
+  }
+  document.addEventListener('click',(e)=>{
+    if(viewMode!=='ia') return;
+    const q=e.target.closest('[data-ia-q]'); if(q){ iaEnviar(q.dataset.iaQ); return; }
+    if(e.target.closest('#iaSend')){ const i=document.getElementById('iaInput'); const t=i.value; i.value=''; iaEnviar(t); return; }
+    if(e.target.closest('#iaMic')){ iaMic(); return; }
+    if(e.target.closest('[data-ia-cfg]')){ iaShowSetup=!iaShowSetup; renderIA(); return; }
+    if(e.target.closest('[data-ia-close]')){ iaShowSetup=false; renderIA(); return; }
+    if(e.target.closest('[data-ia-voz]')){ iaSet(IA_VOZ, iaGet(IA_VOZ,'1')==='1'?'0':'1'); e.target.closest('[data-ia-voz]').classList.toggle('on'); if(iaGet(IA_VOZ,'1')!=='1'&&window.speechSynthesis) speechSynthesis.cancel(); return; }
+    if(e.target.closest('[data-ia-clear]')){ if(confirm('Apagar toda a conversa?')){ iaMsgs=[]; iaSave(); iaShowSetup=false; renderIA(); } return; }
+    if(e.target.closest('[data-ia-save]')){
+      const k=document.getElementById('iaKeyInput').value.trim(), m=document.getElementById('iaModelInput').value.trim();
+      if(!k){ alert('Cole a chave primeiro.'); return; }
+      iaSet(IA_KEY,k); iaSet(IA_MODEL,m||'gemini-2.5-flash'); iaShowSetup=false; renderIA(); return;
+    }
+  });
+  document.addEventListener('keydown',(e)=>{
+    if(viewMode==='ia' && e.target && e.target.id==='iaInput' && e.key==='Enter' && !e.shiftKey){ e.preventDefault(); const t=e.target.value; e.target.value=''; iaEnviar(t); }
+  });
+  document.addEventListener('input',(e)=>{ if(e.target && e.target.id==='iaInput'){ e.target.style.height='auto'; e.target.style.height=Math.min(120,e.target.scrollHeight)+'px'; } });
+
   // ---- tablet: menu lateral e reação à rotação ----
   document.getElementById('sideNav').innerHTML = `
     <div class="side-brand">${ICONS.uber}</div>
@@ -2416,6 +2588,7 @@
     <button type="button" class="side-btn" data-nav="painel">${ICONS.dashboard}<span>Painel</span></button>
     <button type="button" class="side-btn" data-nav="escritorio">${ICONS.briefcase}<span>Escritório</span></button>
     <button type="button" class="side-btn" data-nav="copiloto">${ICONS.copilot}<span>Copiloto</span></button>
+    <button type="button" class="side-btn" data-nav="ia">${ICONS.ia}<span>Assistente</span></button>
     `;
   document.getElementById('sideNav').addEventListener('click', (e)=>{
     const b = e.target.closest('.side-btn, .side-mini'); if(!b) return;
@@ -2426,7 +2599,8 @@
   document.getElementById('bottomNav').innerHTML = `
     <button type="button" class="bn-btn" data-nav="painel">${ICONS.dashboard}<span>Painel</span></button>
     <button type="button" class="bn-btn" data-nav="copiloto">${ICONS.copilot}<span>Copiloto</span></button>
-    <button type="button" class="bn-btn" data-nav="escritorio">${ICONS.briefcase}<span>Escritório</span></button>`;
+    <button type="button" class="bn-btn" data-nav="escritorio">${ICONS.briefcase}<span>Escritório</span></button>
+    <button type="button" class="bn-btn" data-nav="ia">${ICONS.ia}<span>Assistente</span></button>`;
   document.getElementById('bottomNav').addEventListener('click', (e)=>{
     const b = e.target.closest('.bn-btn'); if(!b) return;
     viewMode = b.dataset.nav; render(); window.scrollTo(0,0);
@@ -2449,7 +2623,6 @@
     const listeners=[]; const notify=()=> listeners.forEach(f=>{ try{f();}catch(e){} });
 
     function status(){
-      if(window.AndroidBridge) return {text:'No app Android o login do Google chega na próxima versão. Por enquanto os dados ficam neste aparelho — use Exportar/Importar para levar do site para o app.', ok:false, btn:null};
       if(window.CloudBackendError==='file') return {text:'Para sincronizar, abra o app pelo endereço publicado (GitHub Pages). No arquivo local o login do Google não funciona.', ok:false, btn:null};
       if(window.CloudBackendError==='load') return {text:'Não foi possível carregar a sincronização (sem internet?). O app continua funcionando e guardando no aparelho.', ok:false, btn:null};
       if(!be) return {text:'Carregando sincronização…', ok:false, btn:null};
@@ -2554,7 +2727,7 @@
       async toggleAuth(){
         if(!be) return;
         if(user){ if(confirm('Sair da conta? Os dados continuam salvos neste aparelho e na nuvem, mas param de sincronizar.')){ try{ localStorage.removeItem(LINK_KEY); }catch(e){} await be.signOut(); } return; }
-        try{ await be.signIn(); }catch(e){ lastError = (e&&e.code==='auth/unauthorized-domain') ? 'Este endereço ainda não está autorizado no Firebase (Authentication → Settings → Domínios autorizados).' : (e&&e.code==='auth/popup-closed-by-user' ? '' : 'Não foi possível entrar: '+((e&&e.code)||e)); notify(); }
+        try{ await be.signIn(); }catch(e){ lastError = (e&&e.code==='auth/unauthorized-domain') ? 'Este endereço ainda não está autorizado no Firebase (Authentication → Settings → Domínios autorizados).' : (e&&e.code==='auth/popup-closed-by-user' ? '' : (e&&e.code==='app/sem-client-id' ? 'Falta o “ID do cliente Web” (campo logo abaixo). Veja o passo a passo que o Claude te passou.' : (e&&String(e.code).indexOf('app/google-')===0 ? ('O login do Google no app não completou ('+String(e.code).slice(11)+'). Confira se o SHA-1 foi cadastrado no Firebase.') : 'Não foi possível entrar: '+((e&&e.code)||e)))); notify(); }
       }
     };
   })();
@@ -2566,6 +2739,7 @@
   }
   Sync.onChange(renderCloudStatus);
   document.getElementById('btnCloudAuth').addEventListener('click', ()=> Sync.toggleAuth());
+  if(window.AndroidBridge){ const wb=document.getElementById('webClientBox'), wi=document.getElementById('webClientInput'); if(wb&&wi){ wb.style.display='block'; try{ wi.value=localStorage.getItem('driver-webclient')||''; }catch(e){} wi.addEventListener('input', ()=>{ try{ localStorage.setItem('driver-webclient', wi.value.trim()); }catch(e){} }); } }
 
   window.addEventListener('apprefresh', ()=>{ if(viewMode==='copiloto'){ const sy=window.scrollY; renderCopiloto(); window.scrollTo(0,sy); } });
   // ---- init ----
