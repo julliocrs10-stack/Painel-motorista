@@ -1741,6 +1741,8 @@
     out.categorias.forEach((k,i)=>{ if(!k.id) k.id='c'+Date.now()+i; k.km=+k.km||0; k.hora=+k.hora||0; if(!k.cor) k.cor='#999999'; if(k.nome==null) k.nome=''; });
     out.categorias.sort((a,b)=> (a.km-b.km) || (a.hora-b.hora));
     out.categorias[0].km = 0; out.categorias[0].hora = 0;
+    // ligado/desligado vale SÓ para este aparelho (a nuvem não pode desligar o copiloto de outro aparelho)
+    try{ const l=localStorage.getItem('driver-cop-ativo'); if(l!==null) out.ativo = (l==='1'); }catch(e){}
     delete out.jornadaInicio; delete out.soJornada; delete out.popupPos;
     state.copiloto = out; return out;
   }
@@ -1995,7 +1997,7 @@
     if(accT){ const id=accT.dataset.accToggle; copOpen = (copOpen===id) ? null : id;
       document.querySelectorAll('.acc').forEach(a=> a.classList.toggle('open', a.dataset.acc===copOpen)); return; }
     const copT = e.target.closest('[data-cop-toggle]');
-    if(copT){ const c=cop(); c[copT.dataset.copToggle]=!c[copT.dataset.copToggle]; saveState(); renderCopiloto(); return; }
+    if(copT){ const c=cop(); c[copT.dataset.copToggle]=!c[copT.dataset.copToggle]; if(copT.dataset.copToggle==='ativo'){ try{ localStorage.setItem('driver-cop-ativo', c.ativo?'1':'0'); }catch(e){} } saveState(); renderCopiloto(); return; }
     const copS = e.target.closest('[data-cop-seg]');
     if(copS){ const k=copS.dataset.copSeg, c=cop(), v=copS.dataset.v; c[k] = (k==='popupSeg') ? parseInt(v,10) : v; saveState();
       copS.parentElement.querySelectorAll('.theme-opt').forEach(b=> b.classList.toggle('active', b===copS)); copRefresh(); return; }
